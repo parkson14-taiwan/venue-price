@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <title>Venue Pricing Calculator</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- React 18 + ReactDOM UMD -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <!-- Babel for JSX (dev/testing only) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+      :root {
+        --brand: #0ea5e9;
+        --ink: #0f172a;
+        --muted: #64748b;
+        --border: #e2e8f0;
+        --bg: #ffffff;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial; }
+      .wrap { max-width: 920px; margin: 0 auto; padding: 24px; }
+      h1 { font-size: 22px; margin: 0 0 12px; }
+      p.lead { margin: 0 0 16px; color: var(--muted); }
+      .card { border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin: 12px 0; background: #fff; box-shadow: 0 1px 1px rgba(0,0,0,0.02); }
+      label { display: inline-block; min-width: 160px; }
+      select, input[type="number"] { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+      .row { display: flex; gap: 12px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
+      .muted { color: var(--muted); }
+      .total { font-size: 18px; font-weight: 700; }
+      .add-on { margin-top: 6px; }
+      .add-on input[type="checkbox"] { margin-right: 8px; }
+      .hint { font-size: 12px; color: var(--muted); }
+      .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #e0f2fe; color: #0369a1; font-size: 12px; margin-left: 6px; }
+      .brand { color: var(--brand); }
+      .hr { height: 1px; background: var(--border); margin: 12px 0; }
+      .footer { margin-top: 12px; font-size: 12px; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState } = React;
+
+      const venues = [
+        { name: 'Wine Maison', weekday: 1700, weekend: 2200, minHours: 5, gst: 0.09, cleaningFee: null, pricingType: 'package' },
+        { name: 'Third Space', weekday: 1152, weekend: 1152, minHours: 4, gst: 0.09, cleaningFee: 150, pricingType: 'minHours' },
+        {
+          name: 'Norris House / HERE / 21&above / TERRA loft',
+          weekdayOptions: [{ hours: 5, price: 788 }, { hours: 9, price: 988 }],
+          weekendOptions: [{ hours: 12, price: 1488 }],
+          gst: 0.09, cleaningFee: null, pricingType: 'customHours',
+        },
+        {
+          name: 'The Secret Patio',
+          weekdayOptions: [{ hours: 4, price: 2800 }, { hours: 8, price: 4800 }],
+          weekendOptions: [{ hours: 4, price: 3400 }, { hours: 8, price: 6800 }],
+          additionalHourRate: { weekday: 500, weekend: 800 },
+          deposit: 500, wheelchairClimber: 450, gst: 0, cleaningFee: null, pricingType: 'customHours',
+        },
+        {
+          name: 'Eat At My Kitchen',
+          weekday: 2300, weekend: 2500, minHours: 8, gst: 0.09, cleaningFee: 400, deposit: 1500,
+          rentalInfo: [
+            { name: '2 WIRELESS MICS + SPEAKER', price: 210 },
+            { name: 'PROJECTOR & SCREEN + SPEAKER', price: 360 },
+            { name: '55” TV', price: 350 },
+            { name: '65” TV', price: 450 },
+            { name: 'DINING SET (UP TO 50 SETS)', price: 10, quantity: true },
+            { name: 'ADDITIONAL ROUND TABLE (W BLACK COVER)', price: 25, quantity: true },
+            { name: 'ADDITIONAL CHAIR', price: 10, quantity: true },
+          ],
+          pricingType: 'package8hr',
+        },
+        { name: 'lolly space 217 Rangoon Road', weekday: 640, weekend: 1280, minHours: 5, gst: 0, additionalHourRate: { weekday: 128, weekend: 128 }, cleaningFee: 0, pricingType: 'package' },
+        { name: 'lolly space 560 Balestier Road', weekday: 740, weekend: 1480, minHours: 5, gst: 0, additionalHourRate: { weekday: 128, weekend: 128 }, cleaningFee: 0, pricingType: 'package' },
+        {
+          name: 'Monti Studios',
+          weekday: 750, weekend: 750,
+          weekdayOptions: [{ hours: 5, price: 750 }],
+          weekendOptions: [{ hours: 5, price: 750 }],
+          minHours: 5, gst: 0.09, cleaningFee: 150, deposit: 300, rooftopRate: 100, pricingType: 'customHours',
+        },
+      ];
+
+      function currency(n) {
+        return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD', maximumFractionDigits: 2 }).format(n || 0);
+      }
+
+      function VenueSelector() {
+        const [selectedVenue, setSelectedVenue] = useState('');
+        const [isWeekend, setIsWeekend] = useState(false);
+        const [selectedHours, setSelectedHours] = useState('');
+        const [selectedRentalItems, setSelectedRentalItems] = useState([]);
+        const [useRooftop, setUseRooftop] = useState(false);
+        const [rentalQuantities, setRentalQuantities] = useState({});
+
+        const venue = venues.find(v => v.name === selectedVenue);
+
+        const toggleRentalItem = (itemName) => {
+          setSelectedRentalItems(prev =>
+            prev.includes(itemName) ? prev.filter(item => item !== itemName) : [...prev, itemName]
+          );
+        };
+
+        const handleQuantityChange = (itemName, value) => {
+          setRentalQuantities(prev => ({ ...prev, [itemName]: parseInt(value) || 0 }));
+        };
+
+        const basePrice = (() => {
+          if (!venue) return 0;
+          if (venue.pricingType === 'customHours') {
+            const options = isWeekend ? venue.weekendOptions : venue.weekdayOptions;
+            const option = options?.find(opt => String(opt.hours) === String(selectedHours));
+            return option ? option.price : 0;
+          }
+          return isWeekend ? venue.weekend : venue.weekday;
+        })();
+
+        const gstAmount = (() => {
+          if (!venue) return 0;
+          const cleaning = venue.cleaningFee || 0;
+          const rental = calcRentalTotal();
+          return (basePrice + cleaning + rental) * (venue.gst || 0);
+        })();
+
+        function calcRentalTotal() {
+          if (!venue?.rentalInfo) return 0;
+          return venue.rentalInfo.reduce((sum, item) => {
+            if (item.quantity) {
+              const qty = rentalQuantities[item.name] || 0;
+              return sum + item.price * qty;
+            } else if (selectedRentalItems.includes(item.name)) {
+              return sum + item.price;
+            }
+            return sum;
+          }, 0);
+        }
+
+        function calculateTotal() {
+          if (!venue) return 0;
+          let price = basePrice;
+          if (useRooftop && venue.rooftopRate) price += venue.rooftopRate * 5; // 固定 5hr
+          const cleaning = venue.cleaningFee || 0;
+          const rental = calcRentalTotal();
+          const gst = (price + cleaning + rental) * (venue.gst || 0);
+          return +(price + cleaning + rental + gst).toFixed(2);
+        }
+
+        const hoursSelector = (() => {
+          if (!venue || venue.pricingType !== 'customHours') return null;
+          const options = isWeekend ? venue.weekendOptions : venue.weekdayOptions;
+          if (!options) return <p className="muted">No {isWeekend ? 'weekend' : 'weekday'} options</p>;
+          return (
+            <select value={selectedHours} onChange={e => setSelectedHours(e.target.value)}>
+              <option value="">Select hours</option>
+              {options.map(opt => (
+                <option key={opt.hours} value={opt.hours}>{opt.hours} hr - ${opt.price}</option>
+              ))}
+            </select>
+          );
+        })();
+
+        return (
+          <div className="wrap">
+            <h1>🎯 Venue Pricing Calculator <span className="badge">React</span></h1>
+            <p className="lead">快速試算各場地費用（含 GST、清潔費與加購項）。</p>
+
+            <div className="card">
+              <div className="row">
+                <label>選擇場地</label>
+                <select value={selectedVenue} onChange={e => { setSelectedVenue(e.target.value); setSelectedHours(''); setSelectedRentalItems([]); setRentalQuantities({}); }}>
+                  <option value="">Select a venue</option>
+                  {venues.map(v => (
+                    <option key={v.name} value={v.name}>{v.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="row">
+                <label>平日/週末</label>
+                <select value={isWeekend ? 'weekend' : 'weekday'} onChange={e => setIsWeekend(e.target.value === 'weekend')}>
+                  <option value="weekday">Weekday</option>
+                  <option value="weekend">Weekend</option>
+                </select>
+              </div>
+              <div className="row">
+                <label>時數（若為時段方案）</label>
+                {hoursSelector}
+              </div>
+            </div>
+
+            {venue?.rentalInfo && (
+              <div className="card">
+                <strong className="brand">Rental Add-ons</strong>
+                <div className="hint">可勾選或輸入數量，會自動納入總價。</div>
+                {venue.rentalInfo.map(item => (
+                  <div className="add-on" key={item.name}>
+                    {item.quantity ? (
+                      <>
+                        <label>{item.name} — ${item.price} ×</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={String(rentalQuantities[item.name] || 0)}
+                          onChange={e => handleQuantityChange(item.name, e.target.value)}
+                          style={{ width: 100 }}
+                        />
+                      </>
+                    ) : (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={selectedRentalItems.includes(item.name)}
+                          onChange={() => toggleRentalItem(item.name)}
+                        />
+                        {` ${item.name} — $${item.price}`}
+                      </label>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {venue && (!String(venue.pricingType).includes('customHours') || selectedHours) && (
+              <div className="card">
+                <div className="row"><label>場地</label><div>{venue.name}</div></div>
+                <div className="row"><label>Base Price</label><div>{currency(basePrice)}</div></div>
+                <div className="row"><label>GST</label><div>{(venue.gst || 0) * 100}%</div></div>
+                <div className="row"><label>Cleaning Fee</label><div>{venue.cleaningFee ? currency(venue.cleaningFee) : 'Not Mentioned'}</div></div>
+                {venue.deposit && <div className="row"><label>Refundable Deposit</label><div>{currency(venue.deposit)}</div></div>}
+                {venue.rooftopRate && (
+                  <div className="row">
+                    <label>Rooftop</label>
+                    <label>
+                      <input type="checkbox" checked={useRooftop} onChange={() => setUseRooftop(!useRooftop)} />
+                      {` Add Rooftop ($${venue.rooftopRate}/hr × 5hr)`}
+                    </label>
+                  </div>
+                )}
+                <div className="hr"></div>
+                <div className="row total"><label>總價</label><div>{currency(calculateTotal())}</div></div>
+                <div className="footer">＊若需改成「GST 不含清潔費」或調整 Rooftop 計價規則，我可以幫你客製。</div>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<VenueSelector />);
+    </script>
+  </body>
+</html>
